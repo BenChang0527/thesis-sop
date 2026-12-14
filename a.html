@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1/20 論文口試進度與記帳儀表板</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root {
+      --bg-page: #F7F5F0;
+      --surface: #FFFFFF;
+      --ink-primary: #1B2A41;
+      --ink-secondary: #4A5568;
+      --brand: #1E3A5F;
+      --brand-hover: #152B47;
+    }
+    body {
+      background-color: var(--bg-page);
+      color: var(--ink-primary);
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Inter", system-ui, -apple-system, sans-serif;
+      font-size: 17px;
+      line-height: 1.6;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tap-btn {
+      min-height: 50px;
+      transition: transform 0.12s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .tap-btn:active {
+      transform: scale(0.98);
+    }
+    .tab-pill {
+      min-height: 48px;
+      transition: all 0.15s ease;
+    }
+    .stage-card {
+      background: var(--surface);
+      border: 1px solid #E5E1D8;
+      border-radius: 18px;
+    }
+    .task-card {
+      border-radius: 16px;
+      transition: border-color 0.2s ease, background-color 0.2s ease;
+    }
+    .toast-enter {
+      animation: toastSlide 0.25s ease-out forwards;
+    }
+    @keyframes toastSlide {
+      from { opacity: 0; transform: translate(-50%, 16px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-20">
+
+  <!-- 頂部導覽列 -->
+  <header class="sticky top-0 z-30 bg-[#1E3A5F] text-white shadow-md">
+    <div class="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between gap-2">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-wide leading-tight">1/20 論文口試進度表</h1>
+        <p class="text-xs sm:text-sm text-blue-100 mt-0.5">正式口試：2027/01/20（三）下午</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="refreshBtn" type="button" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-medium flex items-center gap-1.5" aria-label="重新整理進度">
+          <span aria-hidden="true">🔄</span>
+          <span class="hidden sm:inline">重新整理</span>
+        </button>
+        <button id="settingsBtn" type="button" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-medium flex items-center gap-1.5" aria-label="開啟雲端連線設定">
+          <span id="syncDot" class="inline-block w-2.5 h-2.5 rounded-full bg-amber-300"></span>
+          <span id="syncLabel">預覽模式</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 pt-5 space-y-5">
+
+    <!-- 頂部總覽卡片 -->
+    <section aria-label="進度總覽" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+      <!-- 倒數天數 -->
+      <div class="stage-card p-4 flex sm:flex-col items-center sm:items-start justify-between shadow-sm">
+        <div>
+          <p class="text-sm font-semibold text-slate-500">距離 1/20 正式口試</p>
+          <p id="countdownText" class="text-3xl font-extrabold text-[#1E3A5F] mt-1">計算中</p>
+        </div>
+        <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-blue-50 text-[#1E3A5F] sm:mt-2">1/20（三）下午</span>
+      </div>
+
+      <!-- 學姊待辦進度 -->
+      <div class="stage-card p-4 shadow-sm">
+        <div class="flex items-baseline justify-between">
+          <p class="text-sm font-semibold text-purple-800">學姊待辦進度</p>
+          <p id="seniorPercent" class="text-xl font-extrabold text-purple-900">0%</p>
+        </div>
+        <div class="w-full h-3 bg-purple-100 rounded-full overflow-hidden mt-2.5">
+          <div id="seniorBar" class="h-full bg-purple-700 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <p id="seniorCount" class="text-sm text-slate-600 mt-1.5">已完成 0 / 0 項</p>
+      </div>
+
+      <!-- 小天使待辦進度 -->
+      <div class="stage-card p-4 shadow-sm">
+        <div class="flex items-baseline justify-between">
+          <p class="text-sm font-semibold text-teal-800">小天使待辦進度</p>
+          <p id="angelPercent" class="text-xl font-extrabold text-teal-900">0%</p>
+        </div>
+        <div class="w-full h-3 bg-teal-100 rounded-full overflow-hidden mt-2.5">
+          <div id="angelBar" class="h-full bg-teal-700 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <p id="angelCount" class="text-sm text-slate-600 mt-1.5">已完成 0 / 0 項</p>
+      </div>
+    </section>
+
+    <!-- 下一步提醒橫幅（在記帳分頁時自動隱藏） -->
+    <section id="nextDueBanner" class="rounded-2xl bg-amber-50 border-2 border-amber-300 p-4 shadow-sm">
+      <div class="flex items-start gap-3">
+        <span class="text-2xl leading-none mt-0.5" aria-hidden="true">⏰</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-bold text-amber-900">目前最優先提醒</p>
+          <p id="nextDueText" class="text-base sm:text-lg font-bold text-slate-900 mt-0.5">載入中...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 主分頁切換（含進度與記帳模式） -->
+    <section aria-label="功能分頁" class="space-y-3">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#EBE7DF] p-1.5 rounded-2xl">
+        <button type="button" data-role="學姊" class="role-tab tab-pill rounded-xl font-bold text-base px-2 py-2.5">
+          學姊待辦
+        </button>
+        <button type="button" data-role="全部" class="role-tab tab-pill rounded-xl font-bold text-base px-2 py-2.5">
+          全部進度
+        </button>
+        <button type="button" data-role="小天使" class="role-tab tab-pill rounded-xl font-bold text-base px-2 py-2.5">
+          小天使待辦
+        </button>
+        <button type="button" data-role="記帳" class="role-tab tab-pill rounded-xl font-bold text-base px-2 py-2.5">
+          💰 行政費記帳
+        </button>
+      </div>
+
+      <!-- 任務狀態小篩選（僅進度分頁顯示） -->
+      <div id="taskFilterRow" class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div class="flex items-center gap-2">
+          <button type="button" data-status="all" class="status-pill px-3.5 py-1.5 rounded-full text-sm font-bold border">全部</button>
+          <button type="button" data-status="todo" class="status-pill px-3.5 py-1.5 rounded-full text-sm font-bold border">還沒好</button>
+          <button type="button" data-status="done" class="status-pill px-3.5 py-1.5 rounded-full text-sm font-bold border">已完成</button>
+          <button type="button" data-status="help" id="helpFilterPill" class="status-pill px-3.5 py-1.5 rounded-full text-sm font-bold border">🙋 請小天使協助</button>
+        </div>
+        <p id="visibleCountLabel" class="text-sm text-slate-600 font-medium">顯示 0 項</p>
+      </div>
+    </section>
+
+    <!-- 進度清單主體 -->
+    <section id="taskListContainer" class="space-y-6" aria-live="polite"></section>
+
+    <!-- 行政費記帳主體 -->
+    <section id="accountingSection" class="hidden space-y-5" aria-live="polite">
+
+      <!-- 實報實銷記帳總覽 -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div class="stage-card p-4 shadow-sm space-y-1">
+          <p class="text-sm font-semibold text-slate-500">目前累計支出（實報實銷）</p>
+          <p id="totalSpentDisplay" class="text-2xl sm:text-3xl font-extrabold text-amber-700">NT$ 0</p>
+          <p class="text-xs text-slate-500">無預收款項，結案依明細向學姊請款</p>
+        </div>
+
+        <div class="stage-card p-4 shadow-sm space-y-1">
+          <p class="text-sm font-semibold text-slate-500">已記錄筆數</p>
+          <p id="expenseCountLabel" class="text-2xl sm:text-3xl font-extrabold text-[#1E3A5F]">0 筆</p>
+          <p class="text-xs text-slate-500">每一筆皆可隨時新增、修改或刪除</p>
+        </div>
+      </div>
+
+      <!-- 新增花費表單 -->
+      <div class="stage-card p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-lg sm:text-xl font-extrabold text-[#1E3A5F]">➕ 新增一筆花費</h2>
+          <span class="text-xs font-medium text-slate-500">點下方常用項目可快速帶入</span>
+        </div>
+
+        <!-- 常用花費快速帶入（來自 SOP 實際品項） -->
+        <div class="flex flex-wrap gap-2">
+          <button type="button" data-quick-cat="餐點飲料" data-quick-item="藍家割包＋豬肚四神湯" data-quick-amt="" class="quick-expense-btn px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-sm font-bold text-amber-900">
+            + 藍家割包＋四神湯
+          </button>
+          <button type="button" data-quick-cat="餐點飲料" data-quick-item="復興店排骨蛋炒飯" data-quick-amt="240" class="quick-expense-btn px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-sm font-bold text-amber-900">
+            + 排骨蛋炒飯 $240
+          </button>
+          <button type="button" data-quick-cat="餐點飲料" data-quick-item="酸辣湯（小）" data-quick-amt="90" class="quick-expense-btn px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-sm font-bold text-amber-900">
+            + 酸辣湯 $90
+          </button>
+          <button type="button" data-quick-cat="水果點心" data-quick-item="口試水果／點心" data-quick-amt="100" class="quick-expense-btn px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-sm font-bold text-amber-900">
+            + 水果點心 $100
+          </button>
+          <button type="button" data-quick-cat="寄件郵資" data-quick-item="寄送初稿給口委（含泡泡紙）" data-quick-amt="" class="quick-expense-btn px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-sm font-bold text-amber-900">
+            + 寄送初稿郵資
+          </button>
+        </div>
+
+        <form id="addExpenseForm" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="expDate" class="block text-sm font-bold text-slate-700 mb-1">日期</label>
+              <input id="expDate" type="date" required class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-base focus:border-[#1E3A5F] focus:outline-none" />
+            </div>
+            <div>
+              <label for="expCategory" class="block text-sm font-bold text-slate-700 mb-1">分類</label>
+              <select id="expCategory" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-base focus:border-[#1E3A5F] focus:outline-none">
+                <option value="餐點飲料">餐點飲料</option>
+                <option value="水果點心">水果點心</option>
+                <option value="寄件郵資">寄件郵資</option>
+                <option value="影印文具">影印文具</option>
+                <option value="其他雜支">其他雜支</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
+              <label for="expItem" class="block text-sm font-bold text-slate-700 mb-1">品項說明</label>
+              <input id="expItem" type="text" required placeholder="例如：路易莎熱拿鐵、口委餐點" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-base focus:border-[#1E3A5F] focus:outline-none" />
+            </div>
+            <div>
+              <label for="expAmount" class="block text-sm font-bold text-slate-700 mb-1">金額（元）</label>
+              <input id="expAmount" type="number" inputmode="numeric" min="1" step="1" required placeholder="0" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-base font-bold focus:border-[#1E3A5F] focus:outline-none" />
+            </div>
+          </div>
+
+          <div>
+            <label for="expNote" class="block text-sm font-bold text-slate-700 mb-1">備註（選填）</label>
+            <input id="expNote" type="text" placeholder="例如：4 位口委＋老師、有留收據" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-base focus:border-[#1E3A5F] focus:outline-none" />
+          </div>
+
+          <button type="submit" class="tap-btn w-full rounded-xl bg-[#1E3A5F] hover:bg-[#152B47] text-white font-bold text-lg px-4 py-3">
+            ➕ 新增這筆花費並存檔
+          </button>
+        </form>
+      </div>
+
+      <!-- 花費明細清單 -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-lg sm:text-xl font-extrabold text-[#1E3A5F]">花費明細紀錄</h2>
+          <span id="expenseListMeta" class="text-sm font-bold text-slate-600">0 筆</span>
+        </div>
+        <div id="expenseListContainer" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- 底部貼心提示 -->
+    <footer class="stage-card p-4 text-sm text-slate-600 space-y-1.5">
+      <p class="font-bold text-slate-800 text-base">📌 重要提醒</p>
+      <p>• 所有行政文件皆須<strong class="text-red-600">親筆簽名</strong>（不可線上簽名），<strong class="text-red-600">日期統一押口試當天（1/20）</strong>（僅圖書館授權書<strong class="text-red-600">押上傳日期</strong>）。</p>
+      <p>• 點選進度按鈕、送出留言或新增／修改花費都會<strong>自動存檔</strong>，雙方打開網頁就能看到最新進度與帳目明細。</p>
+    </footer>
+  </main>
+
+  <!-- 雲端連線設定視窗 -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden bg-black/50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 id="settingsTitle" class="text-xl font-bold text-slate-900">雲端同步設定（Google 試算表）</h2>
+        <button id="closeSettingsBtn" type="button" class="w-10 h-10 rounded-full hover:bg-slate-100 text-xl font-bold text-slate-500" aria-label="關閉設定">✕</button>
+      </div>
+      <p class="text-sm text-slate-600 leading-relaxed">
+        貼上部署好的 <strong>Google Apps Script 網頁應用程式網址</strong>，即可讓學姊與小天使在不同手機即時同步進度與記帳明細。若留白則使用本機預覽模式。
+      </p>
+      <div class="space-y-2">
+        <label for="apiUrlInput" class="block text-sm font-bold text-slate-800">Apps Script 網址（https://script.google.com/.../exec）</label>
+        <input id="apiUrlInput" type="url" placeholder="https://script.google.com/macros/s/xxxxx/exec" class="w-full px-3.5 py-3 rounded-xl border-2 border-slate-300 focus:border-[#1E3A5F] focus:outline-none text-base" />
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+        <button id="saveApiBtn" type="button" class="tap-btn flex-1 rounded-xl bg-[#1E3A5F] hover:bg-[#152B47] text-white font-bold text-base px-4 py-2.5">
+          儲存並立即連線
+        </button>
+        <button id="resetDemoBtn" type="button" class="tap-btn rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-base px-4 py-2.5">
+          還原預設資料
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 簡易通關密碼畫面（預設關閉，將 PASSCODE 設為非空字串即啟用） -->
+  <div id="passcodeOverlay" class="fixed inset-0 z-50 hidden bg-[#F7F5F0] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200 space-y-4 text-center">
+      <p class="text-3xl" aria-hidden="true">🔒</p>
+      <h2 class="text-2xl font-bold text-[#1E3A5F]">1/20 口試進度表</h2>
+      <p class="text-base text-slate-600">請輸入通關密碼進入</p>
+      <input id="passcodeInput" type="password" inputmode="numeric" placeholder="請輸入密碼" class="w-full text-center text-xl tracking-widest px-4 py-3 rounded-xl border-2 border-slate-300 focus:border-[#1E3A5F] focus:outline-none" />
+      <p id="passcodeError" class="text-sm font-bold text-red-600 hidden">密碼不正確，請再試一次</p>
+      <button id="passcodeSubmitBtn" type="button" class="tap-btn w-full rounded-xl bg-[#1E3A5F] hover:bg-[#152B47] text-white font-bold text-lg">
+        進入進度表
+      </button>
+    </div>
+  </div>
+
+  <!-- 底部浮動提示（取代 alert） -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden px-5 py-3 rounded-full bg-slate-900 text-white text-base font-bold shadow-lg whitespace-nowrap"></div>
+
+  <script>
+    // =========================================================================
+    // 【上架前可修改的兩個設定】
+    // 1. 部署完 Google Apps Script 後，把「網頁應用程式網址」貼到下方引號內：
+    // =========================================================================
+    const DEFAULT_API_URL = "https://script.google.com/macros/s/AKfycbyu25Ct30b1VZZw6zsa3iBAbSMVxP9ttOKk1OTdDAGOvSGIiAvG1ryFRGXLEvueqvL6Ww/exec";
+
+    // 2. 若想加簡易密碼鎖（例如 "0120"），填入下方引號內；留白 "" 則免密碼直接進入：
+    const PASSCODE = "";
+
+    // 3. 正式口試日期（用來計算倒數天數）：
+    const DEFENSE_DATE = "2027-01-20";
+
+    const STORAGE_KEY_TASKS = "thesis_sop_tasks_v3";
+    const STORAGE_KEY_EXPENSES = "thesis_sop_expenses_v1";
+    const STORAGE_KEY_BUDGET = "thesis_sop_budget_v1";
+    const STORAGE_KEY_API = "thesis_sop_api_url_v1";
+    const STORAGE_KEY_AUTH = "thesis_sop_authed_v1";
+
+    // 完整 29 項細項 SOP（依據小天使 SOP 與 1/20 下午場分工）
+    const DEFAULT_TASKS = [
+      // 階段一
+      { id: "T02", stage: "階段一：前置啟動與準備", role: "小天使", title: "確認模擬口試時間並借好教室", due: "模擬口試前", hint: "同步確認 1/20（三）下午正式口試教室已借妥。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T03", stage: "階段一：前置啟動與準備", role: "小天使", title: "向老師確認 4 位口委名單與停車券需求", due: "1/4（一）前", hint: "確認附件 4、5 停車券是否需要（往例幾乎不用）。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T04", stage: "階段一：前置啟動與準備", role: "小天使", title: "建立行政費記帳表（實報實銷）", due: "即日起", hint: "可直接使用本頁「💰 行政費記帳」記錄所有花費，結案實報實銷向學姊請款。", done: false, note: "", updatedAt: "", needHelp: false },
+
+      // 階段二
+      { id: "T05", stage: "階段二：口試申請送件（1/6 截止）", role: "學姊", title: "提供「成績單 PDF」電子檔", due: "1/4（一）前", hint: "供小天使填寫修課狀況表並送交財金所所辦。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T06", stage: "階段二：口試申請送件（1/6 截止）", role: "學姊", title: "提供「Moodle 相似度比對報告」電子檔", due: "1/4（一）前", hint: "相似度須低於 20%，供送所辦及口試當天印給 4 位口委。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T07", stage: "階段二：口試申請送件（1/6 截止）", role: "學姊", title: "親筆簽名「無抄襲聲明書」並交給小天使", due: "1/4（一）前", hint: "須親筆簽名（不可線上簽），日期押口試當天（1/20）；不便到校可郵寄。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T08", stage: "階段二：口試申請送件（1/6 截止）", role: "小天使", title: "填寫「修課狀況表」與「口試委員推薦表」", due: "1/5（二）前", hint: "若成績單無基礎必修先視同免修，送件時請所秘確認。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T09", stage: "階段二：口試申請送件（1/6 截止）", role: "小天使", title: "備齊口試申請文件送交財金所所辦", due: "1/6（三）前", hint: "口試前 2 週截止：成績單、修課表、推薦表、比對報告、無抄襲聲明書。", done: false, note: "", updatedAt: "", needHelp: false },
+
+      // 階段三
+      { id: "T10", stage: "階段三：初稿寄送與事前準備（1/13 前）", role: "學姊", title: "論文初稿印製完成（5 本平裝）", due: "1/12（二）前", hint: "4 位口委＋口試生，免書背與致謝。請留言告知由學姊自寄或交小天使寄。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T11", stage: "階段三：初稿寄送與事前準備（1/13 前）", role: "小天使", title: "寄出初稿給 4 位口委並發 Email 通知", due: "1/13（三）前", hint: "口試前 1 週：校內放所辦信箱、校外加泡泡紙郵寄，寄出後皆發信通知。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T12", stage: "階段三：初稿寄送與事前準備（1/13 前）", role: "學姊", title: "親筆簽名「口試當天文件」交給小天使", due: "1/15（五）前", hint: "含審定書、推薦書、評分表、比對聲明書（有篩選工具原因填「所上規定」），日期押口試當天（1/20）。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T13", stage: "階段三：初稿寄送與事前準備（1/13 前）", role: "小天使", title: "備妥比對報告書 4 份與口委領款收據", due: "1/15（五）前", hint: "領款收據 EMBA 合計一張，依舊檔格式填寫即可。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T14", stage: "階段三：初稿寄送與事前準備（1/13 前）", role: "小天使", title: "借用簡報筆、錄音器材並測試 IB1006 投影（EShare）", due: "模擬／正式前 1 天", hint: "建議前一天晚上先借好並到教室測試投影連線。", done: false, note: "", updatedAt: "", needHelp: false },
+
+      // 階段四
+      { id: "T15", stage: "階段四：模擬口試與 1/20（三）下午正式口試", role: "學姊", title: "提供「模擬口試」簡報 PPT 檔", due: "模擬口試前", hint: "傳至群組或留言連結，供現場投影使用。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T16", stage: "階段四：模擬口試與 1/20（三）下午正式口試", role: "小天使", title: "模擬口試當天支援（老師晚餐、發初稿、全程錄音）", due: "模擬口試當天", hint: "18:00 買藍家割包（半肥半瘦＋豬肚四神湯）送辦公室；錄音一人一段上傳雲端。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T17", stage: "階段四：模擬口試與 1/20（三）下午正式口試", role: "學姊", title: "準備 4 位口試委員的伴手禮", due: "1/20（三）前", hint: "", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T18", stage: "階段四：模擬口試與 1/20（三）下午正式口試", role: "學姊", title: "提供「正式口試」PPT Final 檔", due: "1/19（二）前", hint: "供小天使提前印製紙本簡報給 4 位口委翻閱。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T19", stage: "階段四：模擬口試與 1/20（三）下午正式口試", role: "小天使", title: "預訂 1/20 下午餐點、飲品、水果點心與現場備品", due: "1/19（二）前", hint: "餐點勿太簡單（熱拿鐵不加糖／熱可可正常甜、水 4、零食 4 盤、水果、衛生紙 2、垃圾袋、紙盤、筆、名牌）。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T20", stage: "階段四：模擬口試與 1/20（三）下午正式口試", role: "學姊", title: "將「學生證」交給小天使保管", due: "1/20（三）當天", hint: "後續代跑離校手續蓋畢業章會用到，也可提前交給小天使。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T21", stage: "階段四：模擬口試與 1/20（三）下午正式口試", role: "小天使", title: "1/20 下午正式口試現場控場、錄音與合影", due: "1/20（三）下午", hint: "印 PPT Final、文件放各老師桌簽名（輪流簽俊男老師會傳）、靠近講者錄音、拍合照。", done: false, note: "", updatedAt: "", needHelp: false },
+
+      // 階段五
+      { id: "T22", stage: "階段五：口試後定稿、離校與結案", role: "小天使", title: "口試後送件所辦並領回所長簽名後的審定書", due: "1/20（三）後", hint: "繳交評分表、領款收據、審定書；審定書領回後交給學姊，推薦書亦留給學姊掃描。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T23", stage: "階段五：口試後定稿、離校與結案", role: "學姊", title: "論文加上致謝、依意見修改並給老師確認定稿", due: "口試後", hint: "老師確認無誤後，再將審定書與推薦書掃描合併進定稿 PDF。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T24", stage: "階段五：口試後定稿、離校與結案", role: "學姊", title: "上傳定稿至圖書館並親筆簽名「2 張論文授權書」", due: "定稿確認後", hint: "留意論文延後公開年限；授權書日期押「上傳日期」，須拿到才能跑圖書館離校。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T25", stage: "階段五：口試後定稿、離校與結案", role: "學姊", title: "印製論文定稿（3 精裝＋1 平裝，含 EMBA 書背）", due: "定稿確認後", hint: "3 精給俊男老師、學姊、圖書館；1 平給所辦（請交付所需冊數給小天使跑離校）。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T26", stage: "階段五：口試後定稿、離校與結案", role: "學姊", title: "提供「離校手續單」與「護照英文姓名」給小天使", due: "成績出來後", hint: "連同 2 張親簽論文授權書一起交給小天使即可開始跑離校。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T27", stage: "階段五：口試後定稿、離校與結案", role: "小天使", title: "確認學期最終離校截止日並預約管院曾麗容", due: "成績出來後", hint: "向註冊組確認截止日；先寄信與管院辦公室曾麗容約時間。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T28", stage: "階段五：口試後定稿、離校與結案", role: "小天使", title: "代跑各處室離校手續並將學生證蓋畢業章", due: "離校截止日前", hint: "跑完管院、圖書館、所辦、註冊組（雙指導需兩位老師簽名，定稿本只給俊男老師）。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T29", stage: "階段五：口試後定稿、離校與結案", role: "小天使", title: "寄送或面交精裝定稿、畢業證書與已蓋章學生證", due: "離校完成後", hint: "確認學姊方便收件的地址或面交時間。", done: false, note: "", updatedAt: "", needHelp: false },
+      { id: "T30", stage: "階段五：口試後定稿、離校與結案", role: "小天使", title: "結算行政費明細（實報實銷向學姊請款）", due: "結案時", hint: "提供「💰 行政費記帳」明細給學姊核對並請款。", done: false, note: "", updatedAt: "", needHelp: false }
+    ];
+
+    const state = {
+      tasks: [],
+      expenses: [],
+      budget: 6000,
+      roleFilter: "學姊",     // 學姊 | 全部 | 小天使 | 記帳
+      statusFilter: "all",    // all | todo | done
+      editingExpenseId: null,
+      confirmDeleteId: null,
+      apiUrl: ""
+    };
+
+    function safeGetStorage(key) {
+      try { return window.localStorage.getItem(key); } catch (e) { return null; }
+    }
+    function safeSetStorage(key, val) {
+      try { window.localStorage.setItem(key, val); } catch (e) {}
+    }
+
+    let toastTimer = null;
+    function showToast(msg, isError = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = "fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-full text-white text-base font-bold shadow-lg whitespace-nowrap toast-enter " + (isError ? "bg-red-700" : "bg-emerald-800");
+      el.classList.remove("hidden");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.classList.add("hidden"); }, 2600);
+    }
+
+    function formatNow() {
+      const d = new Date();
+      return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+
+    function todayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function formatCurrency(num) {
+      const n = Number(num) || 0;
+      return "NT$ " + n.toLocaleString("zh-TW");
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function highlightImportantDates(str) {
+      const escaped = escapeHtml(str);
+      return escaped.replace(
+        /(日期押[^，。；）]*|押「上傳日期」|口試前\s*[\d.～–-]+\s*[週天][^，。；：）]*|1\/\d+（[一二三四五六日]）前?|離校截止日前|須親筆簽名（不可線上簽）)/g,
+        '<span class="text-red-600 font-extrabold">$1</span>'
+      );
+    }
+
+    function renderCountdown() {
+      const target = new Date(DEFENSE_DATE + "T13:00:00+08:00");
+      const now = new Date();
+      const diffDays = Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+      const el = document.getElementById("countdownText");
+      if (diffDays > 0) el.textContent = `剩 ${diffDays} 天`;
+      else if (diffDays === 0) el.textContent = "就是今天！";
+      else el.textContent = "已完成口試";
+    }
+
+    function updateSyncBadge(statusText, dotClass) {
+      document.getElementById("syncLabel").textContent = statusText;
+      document.getElementById("syncDot").className = "inline-block w-2.5 h-2.5 rounded-full " + dotClass;
+    }
+
+    async function postToCloud(payload, successMsg) {
+      if (!state.apiUrl) {
+        showToast(successMsg + "（本機預覽）");
+        return;
+      }
+      updateSyncBadge("儲存中...", "bg-sky-300 animate-pulse");
+      try {
+        const res = await fetch(state.apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        updateSyncBadge("雲端已連線", "bg-emerald-400");
+        showToast(successMsg + "（已同步雲端）");
+      } catch (err) {
+        updateSyncBadge("同步異常", "bg-red-400");
+        showToast("已暫存本機，但雲端同步失敗，請稍後重試", true);
+      }
+    }
+
+    async function loadAllData(showFeedback = false) {
+      if (state.apiUrl) {
+        updateSyncBadge("同步中...", "bg-sky-300 animate-pulse");
+        try {
+          const res = await fetch(state.apiUrl + "?t=" + Date.now(), { method: "GET" });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const json = await res.json();
+          if (Array.isArray(json.tasks) && json.tasks.length > 0) {
+            state.tasks = json.tasks.map(t => ({
+              id: String(t.id),
+              stage: String(t.stage || ""),
+              role: String(t.role || "小天使"),
+              title: String(t.title || ""),
+              due: String(t.due || ""),
+              hint: String(t.hint || ""),
+              done: t.done === true || String(t.done).toLowerCase() === "true" || t.done === "已完成",
+              note: String(t.note || ""),
+              updatedAt: String(t.updatedAt || ""),
+              needHelp: t.needHelp === true || String(t.needHelp).toLowerCase() === "true"
+            }));
+            safeSetStorage(STORAGE_KEY_TASKS, JSON.stringify(state.tasks));
+          }
+          if (Array.isArray(json.expenses)) {
+            state.expenses = json.expenses.map(ex => ({
+              id: String(ex.id),
+              date: String(ex.date || ""),
+              category: String(ex.category || "其他雜支"),
+              item: String(ex.item || ""),
+              amount: Number(ex.amount) || 0,
+              note: String(ex.note || ""),
+              updatedAt: String(ex.updatedAt || "")
+            }));
+            safeSetStorage(STORAGE_KEY_EXPENSES, JSON.stringify(state.expenses));
+          }
+          if (typeof json.budget === "number" && !Number.isNaN(json.budget)) {
+            state.budget = json.budget;
+            safeSetStorage(STORAGE_KEY_BUDGET, String(state.budget));
+          }
+          updateSyncBadge("雲端已連線", "bg-emerald-400");
+          renderAll();
+          if (showFeedback) showToast("已更新最新雲端進度與帳目！");
+          return;
+        } catch (err) {
+          updateSyncBadge("連線失敗（離線）", "bg-red-400");
+          if (showFeedback) showToast("雲端連線失敗，先顯示暫存資料", true);
+        }
+      } else {
+        updateSyncBadge("預覽模式", "bg-amber-300");
+      }
+
+      // 離線或預覽模式回退
+      const cachedTasks = safeGetStorage(STORAGE_KEY_TASKS);
+      if (cachedTasks) {
+        try {
+          const parsed = JSON.parse(cachedTasks);
+          if (Array.isArray(parsed) && parsed.length > 0) state.tasks = parsed;
+        } catch (e) {}
+      }
+      if (state.tasks.length === 0) {
+        state.tasks = DEFAULT_TASKS.map(t => ({ ...t }));
+        safeSetStorage(STORAGE_KEY_TASKS, JSON.stringify(state.tasks));
+      }
+
+      const cachedExp = safeGetStorage(STORAGE_KEY_EXPENSES);
+      if (cachedExp) {
+        try {
+          const parsed = JSON.parse(cachedExp);
+          if (Array.isArray(parsed)) state.expenses = parsed;
+        } catch (e) {}
+      }
+
+      const cachedBudget = safeGetStorage(STORAGE_KEY_BUDGET);
+      if (cachedBudget !== null && !Number.isNaN(Number(cachedBudget))) {
+        state.budget = Number(cachedBudget);
+      }
+
+      renderAll();
+      if (showFeedback && !state.apiUrl) showToast("已重新載入本機資料");
+    }
+
+    function renderSummary() {
+      const seniorTasks = state.tasks.filter(t => t.role === "學姊");
+      const seniorDone = seniorTasks.filter(t => t.done).length;
+      const seniorPct = seniorTasks.length ? Math.round((seniorDone / seniorTasks.length) * 100) : 0;
+
+      const angelTasks = state.tasks.filter(t => t.role === "小天使");
+      const angelDone = angelTasks.filter(t => t.done).length;
+      const angelPct = angelTasks.length ? Math.round((angelDone / angelTasks.length) * 100) : 0;
+
+      document.getElementById("seniorPercent").textContent = seniorPct + "%";
+      document.getElementById("seniorBar").style.width = seniorPct + "%";
+      document.getElementById("seniorCount").textContent = `已完成 ${seniorDone} / ${seniorTasks.length} 項`;
+
+      document.getElementById("angelPercent").textContent = angelPct + "%";
+      document.getElementById("angelBar").style.width = angelPct + "%";
+      document.getElementById("angelCount").textContent = `已完成 ${angelDone} / ${angelTasks.length} 項`;
+
+      const banner = document.getElementById("nextDueBanner");
+      if (state.roleFilter === "記帳") {
+        banner.classList.add("hidden");
+        return;
+      }
+      banner.classList.remove("hidden");
+
+      const pool = state.roleFilter === "全部"
+        ? state.tasks
+        : state.tasks.filter(t => t.role === state.roleFilter);
+      const nextTodo = pool.find(t => !t.done);
+      const textEl = document.getElementById("nextDueText");
+
+      const helpCount = state.tasks.filter(t => t.needHelp && !t.done).length;
+      const helpPill = document.getElementById("helpFilterPill");
+      if (helpPill) helpPill.textContent = helpCount > 0 ? `🙋 請小天使協助 (${helpCount})` : "🙋 請小天使協助";
+
+      const urgentHelp = state.tasks.find(t => t.needHelp && !t.done);
+      if (urgentHelp) {
+        banner.className = "rounded-2xl bg-rose-50 border-2 border-rose-400 p-4 shadow-sm";
+        textEl.textContent = `🙋 學姊請求小天使協助：${urgentHelp.title}（${urgentHelp.due}）`;
+      } else if (nextTodo) {
+        banner.className = "rounded-2xl bg-amber-50 border-2 border-amber-300 p-4 shadow-sm";
+        textEl.textContent = `【${nextTodo.role}】${nextTodo.title}（${nextTodo.due}）`;
+      } else {
+        banner.className = "rounded-2xl bg-emerald-50 border-2 border-emerald-300 p-4 shadow-sm";
+        textEl.textContent = "🎉 太棒了！目前這個分頁的所有事項都已完成！";
+      }
+    }
+
+    function renderTabs() {
+      document.querySelectorAll(".role-tab").forEach(btn => {
+        const active = btn.dataset.role === state.roleFilter;
+        btn.className = active
+          ? "role-tab tab-pill rounded-xl font-bold text-base px-2 py-2.5 bg-white text-[#1E3A5F] shadow-sm"
+          : "role-tab tab-pill rounded-xl font-bold text-base px-2 py-2.5 text-slate-600 hover:text-slate-900";
+      });
+
+      document.querySelectorAll(".status-pill").forEach(btn => {
+        const active = btn.dataset.status === state.statusFilter;
+        btn.className = active
+          ? "status-pill px-3.5 py-1.5 rounded-full text-sm font-bold border bg-[#1E3A5F] text-white border-[#1E3A5F]"
+          : "status-pill px-3.5 py-1.5 rounded-full text-sm font-bold border bg-white text-slate-700 border-slate-300 hover:bg-slate-50";
+      });
+    }
+
+    function renderTasks() {
+      const isAccounting = state.roleFilter === "記帳";
+      document.getElementById("taskFilterRow").classList.toggle("hidden", isAccounting);
+      document.getElementById("taskListContainer").classList.toggle("hidden", isAccounting);
+      document.getElementById("accountingSection").classList.toggle("hidden", !isAccounting);
+      if (isAccounting) return;
+
+      const container = document.getElementById("taskListContainer");
+      const filtered = state.tasks.filter(t => {
+        const roleOk = state.roleFilter === "全部" || t.role === state.roleFilter;
+        const statusOk = state.statusFilter === "all" || (state.statusFilter === "done" ? t.done : (state.statusFilter === "help" ? Boolean(t.needHelp) : !t.done));
+        return roleOk && statusOk;
+      });
+
+      document.getElementById("visibleCountLabel").textContent = `共 ${filtered.length} 項`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="stage-card p-8 text-center space-y-2">
+            <p class="text-3xl">✨</p>
+            <p class="text-lg font-bold text-slate-800">目前沒有符合條件的項目</p>
+            <p class="text-base text-slate-500">可以切換上方的分頁或狀態查看其他進度。</p>
+          </div>
+        `;
+        return;
+      }
+
+      const groups = [];
+      const groupMap = new Map();
+      for (const task of filtered) {
+        if (!groupMap.has(task.stage)) {
+          const g = { stage: task.stage, items: [] };
+          groupMap.set(task.stage, g);
+          groups.push(g);
+        }
+        groupMap.get(task.stage).items.push(task);
+      }
+
+      container.innerHTML = groups.map(group => {
+        const doneCount = group.items.filter(i => i.done).length;
+        const cardsHtml = group.items.map(task => {
+          const isSenior = task.role === "學姊";
+          const roleBadge = isSenior
+            ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-sm font-bold bg-purple-100 text-purple-900">學姊處理</span>`
+            : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-sm font-bold bg-teal-100 text-teal-900">小天使處理</span>`;
+
+          const cardStyle = task.done
+            ? "bg-[#F3FAF4] border-2 border-[#A5D6A7]"
+            : (task.needHelp ? "bg-rose-50/60 border-2 border-rose-400" : "bg-white border-2 border-[#E5E1D8]");
+          const toggleBtnStyle = task.done
+            ? "bg-[#1B5E20] hover:bg-[#144718] text-white"
+            : "bg-[#FFF3D6] hover:bg-[#FDE6B0] text-[#8A4200] border-2 border-[#F59E0B]";
+          const toggleBtnLabel = task.done ? "✅ 已完成（點一下取消）" : "⬜ 還沒好（點一下完成）";
+          const helpBtnStyle = task.needHelp
+            ? "bg-rose-600 hover:bg-rose-700 text-white"
+            : "bg-sky-50 hover:bg-sky-100 text-sky-900 border-2 border-sky-400";
+          const helpBtnLabel = task.needHelp ? "🔔 已請小天使協助（取消）" : "🙋 請小天使協助";
+          const helpBadge = task.needHelp && !task.done
+            ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-sm font-bold bg-rose-100 text-rose-800 border border-rose-300">🙋 請求小天使協助</span>`
+            : "";
+          const updatedHtml = task.updatedAt ? `<span class="text-xs text-slate-500">最後更新：${escapeHtml(task.updatedAt)}</span>` : "";
+
+          return `
+            <article class="task-card ${cardStyle} p-4 sm:p-5 shadow-sm space-y-3.5" data-task-id="${escapeHtml(task.id)}">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  ${roleBadge}
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-sm font-extrabold bg-red-50 text-red-700 border border-red-300">📅 ${escapeHtml(task.due)}</span>
+                  ${helpBadge}
+                </div>
+                ${updatedHtml}
+              </div>
+
+              <div>
+                <h3 class="text-lg sm:text-xl font-bold leading-snug ${task.done ? "line-through text-slate-500" : "text-slate-900"}">
+                  ${escapeHtml(task.title)}
+                </h3>
+                ${task.hint ? `<p class="text-base text-slate-600 mt-1">${highlightImportantDates(task.hint)}</p>` : ""}
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button type="button" data-action="toggle" data-id="${escapeHtml(task.id)}" class="tap-btn w-full rounded-xl font-bold text-base sm:text-lg px-4 py-3 ${toggleBtnStyle}">
+                  ${toggleBtnLabel}
+                </button>
+                <button type="button" data-action="toggle-help" data-id="${escapeHtml(task.id)}" class="tap-btn w-full rounded-xl font-bold text-base sm:text-lg px-4 py-3 ${helpBtnStyle}">
+                  ${helpBtnLabel}
+                </button>
+              </div>
+
+              <div class="pt-1 flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  data-note-input="${escapeHtml(task.id)}"
+                  value="${escapeHtml(task.note)}"
+                  placeholder="留言回報（例：初稿已印好、文件已寄出）"
+                  class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base text-slate-900 focus:border-[#1E3A5F] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  data-action="save-note"
+                  data-id="${escapeHtml(task.id)}"
+                  class="tap-btn sm:w-28 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-base px-4 py-2.5 shrink-0"
+                >
+                  送出留言
+                </button>
+              </div>
+            </article>
+          `;
+        }).join("");
+
+        return `
+          <div class="space-y-3">
+            <div class="flex items-center justify-between px-1">
+              <h2 class="text-lg sm:text-xl font-extrabold text-[#1E3A5F]">${escapeHtml(group.stage)}</h2>
+              <span class="text-sm font-bold px-2.5 py-1 rounded-full bg-[#E8E4DC] text-slate-700">${doneCount} / ${group.items.length} 完成</span>
+            </div>
+            <div class="space-y-3.5">${cardsHtml}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderAccounting() {
+      const totalSpent = state.expenses.reduce((sum, ex) => sum + (Number(ex.amount) || 0), 0);
+      document.getElementById("totalSpentDisplay").textContent = formatCurrency(totalSpent);
+      document.getElementById("expenseCountLabel").textContent = `${state.expenses.length} 筆`;
+      document.getElementById("expenseListMeta").textContent = `共 ${state.expenses.length} 筆`;
+
+      const listEl = document.getElementById("expenseListContainer");
+      if (state.expenses.length === 0) {
+        listEl.innerHTML = `
+          <div class="stage-card p-7 text-center space-y-1.5">
+            <p class="text-3xl">🧾</p>
+            <p class="text-lg font-bold text-slate-800">目前還沒有花費紀錄</p>
+            <p class="text-base text-slate-500">從上方新增第一筆花費後，這裡會自動加總，結案依明細向學姊實報實銷請款。</p>
+          </div>
+        `;
+        return;
+      }
+
+      // 依日期由新到舊排序
+      const sorted = [...state.expenses].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      listEl.innerHTML = sorted.map(ex => {
+        if (state.editingExpenseId === ex.id) {
+          return `
+            <article class="stage-card p-4 sm:p-5 border-2 border-[#1E3A5F] shadow-sm space-y-3" data-exp-id="${escapeHtml(ex.id)}">
+              <p class="text-base font-bold text-[#1E3A5F]">✏️ 編輯花費紀錄</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input type="date" data-edit-field="date" value="${escapeHtml(ex.date)}" class="px-3 py-2 rounded-xl border-2 border-slate-300 text-base" />
+                <select data-edit-field="category" class="px-3 py-2 rounded-xl border-2 border-slate-300 text-base bg-white">
+                  ${["餐點飲料", "水果點心", "寄件郵資", "影印文具", "其他雜支"].map(c => `<option value="${c}" ${ex.category === c ? "selected" : ""}>${c}</option>`).join("")}
+                </select>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input type="text" data-edit-field="item" value="${escapeHtml(ex.item)}" placeholder="品項說明" class="sm:col-span-2 px-3 py-2 rounded-xl border-2 border-slate-300 text-base" />
+                <input type="number" inputmode="numeric" min="1" data-edit-field="amount" value="${escapeHtml(ex.amount)}" placeholder="金額" class="px-3 py-2 rounded-xl border-2 border-slate-300 text-base font-bold" />
+              </div>
+              <input type="text" data-edit-field="note" value="${escapeHtml(ex.note)}" placeholder="備註（選填）" class="w-full px-3 py-2 rounded-xl border-2 border-slate-300 text-base" />
+              <div class="flex gap-2">
+                <button type="button" data-exp-action="save-edit" data-id="${escapeHtml(ex.id)}" class="tap-btn flex-1 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-base">儲存修改</button>
+                <button type="button" data-exp-action="cancel-edit" data-id="${escapeHtml(ex.id)}" class="tap-btn px-5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-base">取消</button>
+              </div>
+            </article>
+          `;
+        }
+
+        const isConfirmingDel = state.confirmDeleteId === ex.id;
+        return `
+          <article class="stage-card p-4 sm:p-5 shadow-sm space-y-2.5" data-exp-id="${escapeHtml(ex.id)}">
+            <div class="flex items-start justify-between gap-3">
+              <div class="space-y-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold bg-blue-50 text-[#1E3A5F]">${escapeHtml(ex.category)}</span>
+                  <span class="text-sm font-medium text-slate-500">${escapeHtml(ex.date)}</span>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900 break-words">${escapeHtml(ex.item)}</h3>
+                ${ex.note ? `<p class="text-sm text-slate-600">${escapeHtml(ex.note)}</p>` : ""}
+              </div>
+              <p class="text-xl sm:text-2xl font-extrabold text-amber-800 shrink-0">${formatCurrency(ex.amount)}</p>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-slate-100 gap-2">
+              <span class="text-xs text-slate-400">${ex.updatedAt ? "更新：" + escapeHtml(ex.updatedAt) : ""}</span>
+              <div class="flex items-center gap-2">
+                <button type="button" data-exp-action="edit" data-id="${escapeHtml(ex.id)}" class="px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold">✏️ 修改</button>
+                ${isConfirmingDel
+                  ? `<button type="button" data-exp-action="confirm-delete" data-id="${escapeHtml(ex.id)}" class="px-3.5 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-sm font-bold">確定刪除？</button>
+                     <button type="button" data-exp-action="cancel-delete" data-id="${escapeHtml(ex.id)}" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-sm font-bold">取消</button>`
+                  : `<button type="button" data-exp-action="ask-delete" data-id="${escapeHtml(ex.id)}" class="px-3.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-sm font-bold">🗑️ 刪除</button>`
+                }
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function renderAll() {
+      renderCountdown();
+      renderSummary();
+      renderTabs();
+      renderTasks();
+      renderAccounting();
+    }
+
+    // 任務清單事件
+    document.getElementById("taskListContainer").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      const task = state.tasks.find(t => t.id === id);
+      if (!task) return;
+
+      if (action === "toggle") {
+        task.done = !task.done;
+        if (task.done) task.needHelp = false;
+        task.updatedAt = formatNow();
+        safeSetStorage(STORAGE_KEY_TASKS, JSON.stringify(state.tasks));
+        renderAll();
+        postToCloud({ type: "task", id: task.id, done: task.done, note: task.note, updatedAt: task.updatedAt, needHelp: task.needHelp }, task.done ? "✅ 已標記完成" : "已更新狀態");
+      } else if (action === "toggle-help") {
+        task.needHelp = !task.needHelp;
+        task.updatedAt = formatNow();
+        safeSetStorage(STORAGE_KEY_TASKS, JSON.stringify(state.tasks));
+        renderAll();
+        postToCloud({ type: "task", id: task.id, done: task.done, note: task.note, updatedAt: task.updatedAt, needHelp: task.needHelp }, task.needHelp ? "🙋 已標記請小天使協助" : "已取消協助標記");
+      } else if (action === "save-note") {
+        const input = document.querySelector(`input[data-note-input="${id}"]`);
+        task.note = input ? input.value.trim() : "";
+        task.updatedAt = formatNow();
+        safeSetStorage(STORAGE_KEY_TASKS, JSON.stringify(state.tasks));
+        renderAll();
+        postToCloud({ type: "task", id: task.id, done: task.done, note: task.note, updatedAt: task.updatedAt, needHelp: task.needHelp }, "💬 留言已儲存");
+      }
+    });
+
+    // 常用花費快速帶入
+    document.querySelectorAll(".quick-expense-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.getElementById("expCategory").value = btn.dataset.quickCat;
+        document.getElementById("expItem").value = btn.dataset.quickItem;
+        if (btn.dataset.quickAmt) {
+          document.getElementById("expAmount").value = btn.dataset.quickAmt;
+        } else {
+          document.getElementById("expAmount").value = "";
+          document.getElementById("expAmount").focus();
+        }
+      });
+    });
+
+    // 新增花費送出
+    document.getElementById("addExpenseForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const date = document.getElementById("expDate").value || todayISO();
+      const category = document.getElementById("expCategory").value;
+      const item = document.getElementById("expItem").value.trim();
+      const amount = Number(document.getElementById("expAmount").value);
+      const note = document.getElementById("expNote").value.trim();
+      if (!item || !amount || amount <= 0) {
+        showToast("請填寫品項與正確金額", true);
+        return;
+      }
+
+      const newExp = {
+        id: "E" + Date.now(),
+        date,
+        category,
+        item,
+        amount,
+        note,
+        updatedAt: formatNow()
+      };
+      state.expenses.unshift(newExp);
+      safeSetStorage(STORAGE_KEY_EXPENSES, JSON.stringify(state.expenses));
+
+      document.getElementById("expItem").value = "";
+      document.getElementById("expAmount").value = "";
+      document.getElementById("expNote").value = "";
+      renderAll();
+      postToCloud({ type: "expense_upsert", ...newExp }, "💰 已新增花費");
+    });
+
+    // 花費明細編輯與刪除
+    document.getElementById("expenseListContainer").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-exp-action]");
+      if (!btn) return;
+      const action = btn.dataset.expAction;
+      const id = btn.dataset.id;
+
+      if (action === "edit") {
+        state.editingExpenseId = id;
+        state.confirmDeleteId = null;
+        renderAccounting();
+      } else if (action === "cancel-edit") {
+        state.editingExpenseId = null;
+        renderAccounting();
+      } else if (action === "save-edit") {
+        const card = btn.closest("article[data-exp-id]");
+        const exp = state.expenses.find(x => x.id === id);
+        if (!card || !exp) return;
+        const newItem = card.querySelector('[data-edit-field="item"]').value.trim();
+        const newAmt = Number(card.querySelector('[data-edit-field="amount"]').value);
+        if (!newItem || !newAmt || newAmt <= 0) {
+          showToast("品項與金額不可空白", true);
+          return;
+        }
+        exp.date = card.querySelector('[data-edit-field="date"]').value || exp.date;
+        exp.category = card.querySelector('[data-edit-field="category"]').value;
+        exp.item = newItem;
+        exp.amount = newAmt;
+        exp.note = card.querySelector('[data-edit-field="note"]').value.trim();
+        exp.updatedAt = formatNow();
+        state.editingExpenseId = null;
+        safeSetStorage(STORAGE_KEY_EXPENSES, JSON.stringify(state.expenses));
+        renderAccounting();
+        postToCloud({ type: "expense_upsert", ...exp }, "✅ 已更新花費");
+      } else if (action === "ask-delete") {
+        state.confirmDeleteId = id;
+        state.editingExpenseId = null;
+        renderAccounting();
+      } else if (action === "cancel-delete") {
+        state.confirmDeleteId = null;
+        renderAccounting();
+      } else if (action === "confirm-delete") {
+        state.expenses = state.expenses.filter(x => x.id !== id);
+        state.confirmDeleteId = null;
+        safeSetStorage(STORAGE_KEY_EXPENSES, JSON.stringify(state.expenses));
+        renderAccounting();
+        postToCloud({ type: "expense_delete", id }, "🗑️ 已刪除該筆花費");
+      }
+    });
+
+
+
+    // 頁籤與狀態切換
+    document.querySelectorAll(".role-tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.roleFilter = btn.dataset.role;
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll(".status-pill").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.statusFilter = btn.dataset.status;
+        renderAll();
+      });
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", () => {
+      loadAllData(true);
+    });
+
+    // 設定視窗
+    const settingsModal = document.getElementById("settingsModal");
+    document.getElementById("settingsBtn").addEventListener("click", () => {
+      document.getElementById("apiUrlInput").value = state.apiUrl;
+      settingsModal.classList.remove("hidden");
+    });
+    document.getElementById("closeSettingsBtn").addEventListener("click", () => {
+      settingsModal.classList.add("hidden");
+    });
+    settingsModal.addEventListener("click", (e) => {
+      if (e.target === settingsModal) settingsModal.classList.add("hidden");
+    });
+
+    document.getElementById("saveApiBtn").addEventListener("click", () => {
+      const url = document.getElementById("apiUrlInput").value.trim();
+      state.apiUrl = url;
+      safeSetStorage(STORAGE_KEY_API, url);
+      settingsModal.classList.add("hidden");
+      loadAllData(true);
+    });
+
+    document.getElementById("resetDemoBtn").addEventListener("click", () => {
+      state.tasks = DEFAULT_TASKS.map(t => ({ ...t }));
+      state.expenses = [];
+      state.budget = 6000;
+      safeSetStorage(STORAGE_KEY_TASKS, JSON.stringify(state.tasks));
+      safeSetStorage(STORAGE_KEY_EXPENSES, JSON.stringify(state.expenses));
+      safeSetStorage(STORAGE_KEY_BUDGET, "6000");
+      settingsModal.classList.add("hidden");
+      renderAll();
+      showToast("已還原為初始進度與空白記帳資料");
+    });
+
+    function initPasscode() {
+      if (!PASSCODE) return;
+      if (safeGetStorage(STORAGE_KEY_AUTH) === PASSCODE) return;
+      const overlay = document.getElementById("passcodeOverlay");
+      const input = document.getElementById("passcodeInput");
+      const errEl = document.getElementById("passcodeError");
+      overlay.classList.remove("hidden");
+
+      function checkCode() {
+        if (input.value.trim() === PASSCODE) {
+          safeSetStorage(STORAGE_KEY_AUTH, PASSCODE);
+          overlay.classList.add("hidden");
+        } else {
+          errEl.classList.remove("hidden");
+          input.value = "";
+          input.focus();
+        }
+      }
+      document.getElementById("passcodeSubmitBtn").addEventListener("click", checkCode);
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") checkCode(); });
+    }
+
+    (function init() {
+      initPasscode();
+      document.getElementById("expDate").value = todayISO();
+      const savedApi = safeGetStorage(STORAGE_KEY_API);
+      state.apiUrl = DEFAULT_API_URL || savedApi || "";
+      loadAllData(false);
+    })();
+  </script>
+</body>
+</html>
